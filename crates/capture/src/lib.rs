@@ -14,7 +14,10 @@ mod unsupported;
 #[cfg(not(target_os = "macos"))]
 use unsupported as platform;
 
+mod calls;
 mod recorder;
+
+pub use calls::{CallApp, call_app};
 
 #[derive(Debug, thiserror::Error)]
 pub enum CaptureError {
@@ -71,6 +74,24 @@ pub struct Sources {
 
 pub fn sources() -> Result<Sources, CaptureError> {
     platform::sources()
+}
+
+/// A process that uses sound through Core Audio.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct AudioProcess {
+    pub pid: i32,
+    /// Empty for a process that has none.
+    pub bundle_id: String,
+    /// Records now: has the microphone or another input open.
+    pub input: bool,
+    /// Plays sound now.
+    pub output: bool,
+}
+
+/// The processes that use sound. Reading the list needs no permission and
+/// hears nothing.
+pub fn audio_processes() -> Result<Vec<AudioProcess>, CaptureError> {
+    platform::audio_processes()
 }
 
 /// What the system must allow before a recording works.

@@ -4,6 +4,7 @@
 
 mod join;
 mod permissions;
+mod processes;
 mod tap;
 
 use std::fs;
@@ -33,6 +34,8 @@ pub use permissions::{access, request};
 
 const SAMPLE_RATE: i32 = 48_000;
 const VIDEO_FINISH_TIMEOUT: Duration = Duration::from_secs(10);
+
+pub use processes::audio_processes;
 
 pub fn sources() -> Result<Sources, CaptureError> {
     let microphones = AudioInputDevice::list()

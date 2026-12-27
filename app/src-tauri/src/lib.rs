@@ -2,6 +2,7 @@
 //! the commands the Svelte UI calls.
 
 mod calendar;
+mod calls;
 mod commands;
 mod disk;
 mod hotkey;
@@ -11,6 +12,7 @@ mod notify;
 mod permissions;
 mod phase;
 mod processing;
+mod prompts;
 mod recording;
 mod relaunch;
 mod settings;
@@ -46,6 +48,7 @@ pub fn run() {
         .manage(speech_models::Downloads::default())
         .manage(storage::Cleaner::default())
         .manage(calendar::Calendars::default())
+        .manage(prompts::Prompts::default())
         .menu(app_menu)
         .on_menu_event(|app, event| {
             let id = event.id().as_ref();
@@ -110,6 +113,7 @@ pub fn run() {
             commands::add_calendar,
             commands::remove_calendar,
             commands::suggest_meetings,
+            commands::suggest_calls,
         ])
         .setup(|app| {
             let app = app.handle();
@@ -122,7 +126,9 @@ pub fn run() {
             hotkey::register_start_or_stop(app);
             updates::start(app);
             storage::start(app);
+            prompts::register(app);
             calendar::start(app);
+            calls::start(app);
             Ok(())
         })
         .build(tauri::generate_context!())

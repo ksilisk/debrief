@@ -14,12 +14,10 @@ use chrono::{DateTime, Local, TimeDelta, Utc};
 use debrief_calendar::Meeting;
 use debrief_summarize::config::{self, CalendarLink, Keys, Settings};
 use serde::Serialize;
-use serde_json::Value;
 use tauri::{AppHandle, Emitter, Manager};
-use tauri_plugin_notification::{Action, ActionPerformed, ActionType, NotificationExt};
 
 use crate::settings::failed;
-use crate::{recording, tray, window};
+use crate::{prompts, recording, tray};
 
 /// Tells the window that a calendar was checked, added or removed.
 pub const CHANGED: &str = "calendars-changed";
@@ -38,12 +36,6 @@ const MENU_EARLY: TimeDelta = TimeDelta::minutes(1);
 const BEHIND: TimeDelta = TimeDelta::days(1);
 const AHEAD: TimeDelta = TimeDelta::days(7);
 const MENU_TITLE_CHARS: usize = 40;
-
-/// Notification extras: what the notification is about, and the meeting's title.
-const KIND: &str = "kind";
-const TITLE: &str = "title";
-const STARTS: &str = "meeting-starts";
-const ENDED: &str = "meeting-ended";
 
 #[derive(Default)]
 pub struct Calendars {
@@ -77,6 +69,8 @@ struct Feed {
 #[serde(rename_all = "camelCase")]
 pub struct View {
     pub suggest: bool,
+    /// Offer to record calls too; see `calls.rs`.
+    pub calls: bool,
     pub calendars: Vec<CalendarView>,
 }
 
@@ -94,25 +88,8 @@ pub struct CalendarView {
     pub meetings: usize,
 }
 
-/// Starts the watcher and takes the clicks on its notifications.
+/// Starts the watcher.
 pub fn start(app: &AppHandle) {
-    let notifications = app.notification();
-    let types = [
-        (STARTS, "start", "Start recording"),
-        (ENDED, "stop", "Stop and process"),
-    ]
-    .map(|(kind, id, title)| {
-        ActionType::builder(kind)
-            .actions(vec![Action::builder(id, title).build()])
-            .build()
-    });
-    if let Err(error) = notifications.register_action_types(types.to_vec()) {
-        log::warn!("Could not set up the notification buttons: {error}");
-    }
-    let handle = app.clone();
-    if let Err(error) = notifications.on_action(move |performed| clicked(&handle, performed)) {
-        log::warn!("Could not listen to notification clicks: {error}");
-    }
     let app = app.clone();
     let started = thread::Builder::new()
         .name("calendars".into())
@@ -123,12 +100,14 @@ pub fn start(app: &AppHandle) {
 }
 
 pub fn view(app: &AppHandle) -> Result<View, String> {
-    let settings = load()?.calendar;
+    let all = load()?;
+    let settings = all.calendar;
     let calendars = app.state::<Calendars>();
     let state = lock(&calendars.state);
     let now = Utc::now();
     Ok(View {
         suggest: settings.suggest,
+        calls: all.calls.suggest,
         calendars: settings
             .calendars
             .into_iter()
@@ -231,6 +210,16 @@ pub fn set_suggest(app: &AppHandle, on: bool) -> Result<(), String> {
     Ok(())
 }
 
+/// The call watcher reads the setting on its next check.
+pub fn set_suggest_calls(app: &AppHandle, on: bool) -> Result<(), String> {
+    let folder = config::folder().map_err(failed)?;
+    let mut settings = Settings::load(&folder).map_err(failed)?;
+    settings.calls.suggest = on;
+    settings.save(&folder).map_err(failed)?;
+    changed(app);
+    Ok(())
+}
+
 /// Records the meeting on now, from the menu bar.
 pub fn record_now(app: &AppHandle) {
     let calendars = app.state::<Calendars>();
@@ -239,6 +228,12 @@ pub fn record_now(app: &AppHandle) {
         .as_ref()
         .and_then(|meeting| meeting.title.clone());
     recording::start_with_defaults(app, title.unwrap_or_default());
+}
+
+/// The calendar meeting on now, for a call's offer.
+pub fn meeting_now(app: &AppHandle) -> Option<Meeting> {
+    let calendars = app.state::<Calendars>();
+    lock(&calendars.state).now.clone()
 }
 
 /// Tells the window, and has the watcher look again at once.
@@ -384,7 +379,8 @@ fn check(app: &AppHandle, calendar: &CalendarLink, url: Option<&str>) {
 #[derive(Debug, Default, PartialEq)]
 struct Plan {
     ask: Vec<Meeting>,
-    remind: Option<Meeting>,
+    /// The recording (its folder) whose meeting has ended.
+    remind: Option<(String, Meeting)>,
 }
 
 fn decide(app: &AppHandle, settings: &Settings) {
@@ -415,18 +411,20 @@ fn decide(app: &AppHandle, settings: &Settings) {
         tray::set_meeting(app, on_now.as_ref().map(menu_line));
     }
     for meeting in &plan.ask {
-        log::info!(
-            "Offered to record the meeting at {}",
-            local_time(meeting.start)
-        );
-        offer(app, meeting, now);
+        if offer(app, meeting, now) {
+            log::info!(
+                "Offered to record the meeting at {}",
+                local_time(meeting.start)
+            );
+        }
     }
-    if let Some(meeting) = &plan.remind {
+    if let Some((folder, meeting)) = &plan.remind
+        && remind(app, folder, meeting)
+    {
         log::info!(
             "Reminded that the meeting at {} has ended",
             local_time(meeting.start)
         );
-        remind(app, meeting);
     }
 }
 
@@ -474,12 +472,12 @@ fn plan(
         }
         Some(_) => {}
     }
-    if let Some((_, Some(meeting))) = &state.recording
+    if let Some((folder, Some(meeting))) = &state.recording
         && !state.reminded
         && now >= meeting.end + REMIND_AFTER_END
     {
         state.reminded = true;
-        plan.remind = Some(meeting.clone());
+        plan.remind = Some((folder.clone(), meeting.clone()));
     }
     // A meeting is offered while it is on, so joining late or opening the Mac
     // in the middle still gets the offer. While recording, nothing is offered;
@@ -506,12 +504,13 @@ fn plan(
     plan
 }
 
-fn offer(app: &AppHandle, meeting: &Meeting, now: DateTime<Utc>) {
+/// `false` when another offer came just before.
+fn offer(app: &AppHandle, meeting: &Meeting, now: DateTime<Utc>) -> bool {
     let title = meeting
         .title
         .clone()
         .unwrap_or_else(|| "A meeting from your calendar".to_string());
-    let mut body = if now > meeting.start + TimeDelta::minutes(1) {
+    let body = if now > meeting.start + TimeDelta::minutes(1) {
         format!(
             "Started at {}, ends at {}.",
             local_time(meeting.start),
@@ -520,68 +519,17 @@ fn offer(app: &AppHandle, meeting: &Meeting, now: DateTime<Utc>) {
     } else {
         format!("Starts now, ends at {}.", local_time(meeting.end))
     };
-    if let Some(off) = recording::switched_off() {
-        body.push_str(&format!(" Debrief records with the {off}."));
-    }
-    notify(app, STARTS, &title, &body, meeting.title.as_deref());
+    prompts::offer(app, &title, &body, meeting.title.as_deref())
 }
 
-fn remind(app: &AppHandle, meeting: &Meeting) {
+/// `false` when the recording had its reminder already, for its call.
+fn remind(app: &AppHandle, folder: &str, meeting: &Meeting) -> bool {
     let body = format!(
         "{} ended at {}.",
         meeting.title.as_deref().unwrap_or("The meeting"),
         local_time(meeting.end)
     );
-    notify(app, ENDED, "Still recording", &body, None);
-}
-
-fn notify(app: &AppHandle, kind: &str, title: &str, body: &str, meeting_title: Option<&str>) {
-    let mut builder = app
-        .notification()
-        .builder()
-        .title(title)
-        .body(body)
-        .action_type_id(kind)
-        .extra(KIND, kind);
-    if let Some(meeting_title) = meeting_title {
-        builder = builder.extra(TITLE, meeting_title);
-    }
-    if let Err(error) = builder.show() {
-        log::warn!("Could not show a notification: {error}");
-    }
-}
-
-/// A click on a notification's button starts or stops the recording; a click
-/// on the notification itself opens the window, with the meeting's title on
-/// New recording.
-fn clicked(app: &AppHandle, performed: &ActionPerformed) {
-    let extra = performed
-        .notification()
-        .map(|notification| notification.extra());
-    let text = |key: &str| {
-        extra
-            .and_then(|extra| extra.get(key))
-            .and_then(Value::as_str)
-            .map(str::to_string)
-    };
-    let button = performed.action_id() != "tap";
-    match (text(KIND).as_deref(), button) {
-        (Some(STARTS), true) => {
-            let title = text(TITLE).unwrap_or_default();
-            in_background(app, move |app| recording::start_with_defaults(app, title));
-        }
-        (Some(STARTS), false) => window::suggest_title(app, &text(TITLE).unwrap_or_default()),
-        (Some(ENDED), true) => in_background(app, |app| recording::stop(app, true)),
-        _ => match text(crate::notify::FOLDER) {
-            Some(folder) => window::open_meeting(app, &folder),
-            None => window::show(app, None),
-        },
-    }
-}
-
-fn in_background(app: &AppHandle, work: impl FnOnce(&AppHandle) + Send + 'static) {
-    let app = app.clone();
-    tauri::async_runtime::spawn_blocking(move || work(&app));
+    prompts::remind(app, folder, &body)
 }
 
 /// "Now: Weekly sync, until 10:30", or "Now: a meeting until 16:00".
@@ -601,7 +549,7 @@ fn shortened(title: &str) -> String {
     format!("{}…", kept.trim_end())
 }
 
-fn local_time(time: DateTime<Utc>) -> String {
+pub fn local_time(time: DateTime<Utc>) -> String {
     time.with_timezone(&Local).format("%H:%M").to_string()
 }
 
@@ -698,7 +646,7 @@ mod tests {
         assert_eq!(plan(&mut state, &meetings, Some("a"), at(34)).remind, None);
         assert_eq!(
             plan(&mut state, &meetings, Some("a"), at(35)).remind,
-            Some(meetings[0].clone())
+            Some(("a".to_string(), meetings[0].clone()))
         );
         assert_eq!(plan(&mut state, &meetings, Some("a"), at(40)).remind, None);
     }

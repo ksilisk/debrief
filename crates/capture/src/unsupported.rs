@@ -1,7 +1,9 @@
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-use crate::{Access, CaptureError, CaptureInfo, Handler, Options, Permission, Sources};
+use crate::{
+    Access, AudioProcess, CaptureError, CaptureInfo, Handler, Options, Permission, Sources,
+};
 
 pub fn access(_permission: Permission) -> Access {
     Access::Unknown
@@ -12,6 +14,10 @@ pub fn request(_permission: Permission) -> Access {
 }
 
 pub fn sources() -> Result<Sources, CaptureError> {
+    Err(CaptureError::Unsupported)
+}
+
+pub fn audio_processes() -> Result<Vec<AudioProcess>, CaptureError> {
     Err(CaptureError::Unsupported)
 }
 

@@ -112,9 +112,20 @@ A meeting is an event that has a time (not all-day), isn't cancelled, isn't show
 - **While a meeting is on**, the menu bar menu shows it (“Now: Weekly sync, until 10:30”) with **Record this meeting**.
 - **When a meeting has ended**: a recording that started while the meeting was on (or up to 5 minutes before) gets one reminder 5 minutes after the meeting ends, with a **Stop and process** button.
 
-Settings has a switch for all of this, on by default; with it off, calendars aren't checked.
+Settings has a switch for all of this (Suggestions, Calendar meetings), on by default; with it off, calendars aren't checked.
 
 calcard 0.3.14 does the parsing and the expansion of repeating events. Debrief works around three things, each with a test: a repeating series whose start is in UTC (`DTSTART:…Z` without a TZID) is read in the local zone, so Debrief names UTC as its zone; zones are known only by name, so a zone Outlook defines by its offsets (“Customized Time Zone”) with no daylight saving time gets the matching `Etc/GMT` name (other unknown zones are read as the Mac's zone); and the expansion has one limit for the whole calendar and no window, so a series without an end is ended a day after the window (now minus a day to now plus 7 days).
+
+## Calls
+
+Debrief also notices calls, for a call that isn't in a calendar or one joined late. Every 2 seconds it reads Core Audio's list of processes that use sound (`kAudioHardwarePropertyProcessObjectList`, with each process's bundle ID and whether it records or plays now). Reading it needs no permission and hears nothing.
+
+- **Which apps:** known call apps (Zoom, Microsoft Teams, Telegram, FaceTime, Slack, Discord, Skype, WhatsApp, Webex, MTS Link, MAX) and browsers, for calls on the web (Kontur.Talk, Google Meet, Telemost). A helper counts for its app (`com.google.Chrome.helper` for Chrome), and so do system processes working for one: Safari's sound goes through `com.apple.WebKit.GPU`, FaceTime's through `avconferenced`. Every app with a web view has its own WebKit process, Debrief's window included, so a WebKit process counts as Safari. Debrief's own process is left out.
+- **A call** is one of these apps using the microphone and playing sound at once for 5 seconds. A voice message (Telegram, MAX, WhatsApp) or dictation only records, so it doesn't count. In a test, Telegram, Zoom and a call in Safari first played sound (ringing or joining), then took the microphone; both stopped within seconds of hanging up, and muting kept the microphone in use.
+- **When a call starts**, a notification offers to record it: “A call in Zoom”, or the title of the calendar meeting on now, with **Start recording**. Each call is offered once; nothing is offered while recording, and a call still on when the recording stops is offered then. An offer waits until two minutes after the one before, so a meeting and its call don't both pop up.
+- **When a call has ended**, which is once its app has left the microphone alone for a minute, a recording made during the call gets a reminder with **Stop and process**. Together with the calendar's reminder, a recording gets one reminder, whichever comes first.
+
+Settings has a switch for this (Suggestions, Calls), on by default. `debrief calls --watch`, a hidden command, prints when apps start and stop using the microphone and when call apps play sound, to check what macOS reports for an app.
 
 ## Storage cleanup
 

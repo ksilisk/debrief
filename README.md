@@ -31,7 +31,7 @@
 
 Choose a microphone, the call audio (all apps or just one) and, if you like, screen video at 5 or 10 frames per second. For a meeting in the room, turn off the call audio; for a talk you only listen to, turn off the microphone. Press <kbd>⌃</kbd><kbd>⌘</kbd><kbd>R</kbd> in any app to start or stop.
 
-So you don't forget, add your calendars in Settings by their iCal links (Google Calendar, Outlook, iCloud, Yandex and others have one). When a meeting starts, or when you open your Mac in the middle of one, Debrief shows a notification with a **Start recording** button, and the recording gets the meeting's title. If you are still recording 5 minutes after the meeting ends, it reminds you to stop.
+So you don't forget, add your calendars in Settings by their iCal links (Google Calendar, Outlook, iCloud, Yandex and others have one). When a meeting starts, or when you open your Mac in the middle of one, Debrief shows a notification with a **Start recording** button, and the recording gets the meeting's title. If you are still recording 5 minutes after the meeting ends, it reminds you to stop. Debrief also notices calls that aren't in a calendar: when Zoom, Teams, Telegram, FaceTime or a call in your browser starts, it offers to record it, and a minute after the call ends it reminds you to stop.
 
 ![The New recording screen](docs/images/new-recording.png)
 
@@ -74,6 +74,7 @@ You need a Mac with Apple silicon (M1 or later) and macOS 15 Sequoia or later.
 - Recording and transcription happen on your Mac. Nothing is uploaded.
 - When you click **Write summary**, only the transcript text is sent, and only to the provider you set up. The app shows where it goes before you click. With a server on your Mac, such as Ollama or LM Studio, it stays on your Mac.
 - Your API keys and calendar links are kept in a file that only your macOS user can read, never in the meeting folders. A server's key is sent only to that server, and a calendar link only to the calendar's own server.
+- To notice calls, Debrief reads which apps use the microphone, never what they hear.
 - There is no account and no analytics. Besides summaries, Debrief goes online only to download a speech model (from Hugging Face), to check for updates (on GitHub) and to read the calendars you added.
 
 ![Settings: speech models on this Mac and a summary server on this Mac (Ollama)](docs/images/settings.png)

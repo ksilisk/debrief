@@ -33,6 +33,7 @@
     calendarStatus,
     loadCalendars,
     removeCalendar,
+    suggestCalls,
     suggestMeetings,
     type CalendarsView,
   } from "../lib/calendars";
@@ -186,6 +187,17 @@
     calendarError = null;
     try {
       await suggestMeetings(calendars.suggest);
+    } catch (e) {
+      calendarError = String(e);
+      await refreshCalendars();
+    }
+  }
+
+  async function changeCalls() {
+    if (!calendars) return;
+    calendarError = null;
+    try {
+      await suggestCalls(calendars.calls);
     } catch (e) {
       calendarError = String(e);
       await refreshCalendars();
@@ -534,19 +546,30 @@
 
     {#if calendars}
       <section class="group">
-        <h3>Calendars</h3>
+        <h3>Suggestions</h3>
         <div class="row">
           <span class="k"
-            >Suggest recording<InfoTip
-              label="Suggest recording"
+            >Calendar meetings<InfoTip
+              label="Calendar meetings"
               text="When a meeting from your calendars starts, or when you open your Mac in the middle of one, Debrief shows a notification with a Start recording button, and the menu bar menu offers to record it. If you are still recording 5 minutes after the meeting ends, Debrief reminds you to stop. Events shown as free, all-day events and cancelled ones are left out."
             /></span
           >
           <span class="v" onchange={changeSuggest}>
             <Toggle bind:checked={calendars.suggest} label="Suggest recording calendar meetings" />
             {#if calendars.calendars.length === 0}
-              <span class="status">Add a calendar to get suggestions</span>
+              <span class="status">Add a calendar below to get suggestions</span>
             {/if}
+          </span>
+        </div>
+        <div class="row">
+          <span class="k"
+            >Calls<InfoTip
+              label="Calls"
+              text="When Zoom, Teams, Telegram, FaceTime, another call app or a browser holds a call, that is, it uses the microphone and plays sound, Debrief offers to record it. A minute after the call ends, it reminds you to stop. Debrief only sees which apps use the microphone, never what they hear."
+            /></span
+          >
+          <span class="v" onchange={changeCalls}>
+            <Toggle bind:checked={calendars.calls} label="Suggest recording calls" />
           </span>
         </div>
         <div class="row top">

@@ -5,6 +5,8 @@ import { invoke } from "@tauri-apps/api/core";
 export interface CalendarsView {
   /** Offer to record meetings when they start. */
   suggest: boolean;
+  /** Offer to record when a call app or a browser holds a call. */
+  calls: boolean;
   calendars: CalendarView[];
 }
 
@@ -33,6 +35,7 @@ export const loadCalendars = () => invoke<CalendarsView>("calendars");
 export const addCalendar = (link: string, name: string) => invoke<void>("add_calendar", { link, name });
 export const removeCalendar = (id: number) => invoke<void>("remove_calendar", { id });
 export const suggestMeetings = (on: boolean) => invoke<void>("suggest_meetings", { on });
+export const suggestCalls = (on: boolean) => invoke<void>("suggest_calls", { on });
 
 /** "checked just now, 8 meetings in the next 7 days", to follow the host. */
 export function calendarStatus(calendar: CalendarView, now: number): string {

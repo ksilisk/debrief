@@ -1,6 +1,7 @@
 //! `debrief`: record and process meetings from the terminal.
 
 mod analyze;
+mod calls;
 mod config;
 mod format;
 mod model;
@@ -41,6 +42,9 @@ enum Command {
     /// Fix a recording that a crash or forced quit cut off.
     #[command(hide = true)]
     Repair(repair::Args),
+    /// Show which apps use the microphone, or watch them during a call (call detection test).
+    #[command(hide = true)]
+    Calls(calls::Args),
 }
 
 fn main() -> anyhow::Result<()> {
@@ -54,5 +58,6 @@ fn main() -> anyhow::Result<()> {
         Command::Config(args) => config::run(args),
         Command::Analyze(args) => analyze::run(args),
         Command::Repair(args) => repair::run(args),
+        Command::Calls(args) => calls::run(args),
     }
 }

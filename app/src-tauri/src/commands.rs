@@ -353,6 +353,11 @@ pub async fn suggest_meetings(app: AppHandle, on: bool) -> Result<(), String> {
     blocking(move || calendar::set_suggest(&app, on)).await
 }
 
+#[tauri::command]
+pub async fn suggest_calls(app: AppHandle, on: bool) -> Result<(), String> {
+    blocking(move || calendar::set_suggest_calls(&app, on)).await
+}
+
 async fn blocking<T: Send + 'static>(
     work: impl FnOnce() -> Result<T, String> + Send + 'static,
 ) -> Result<T, String> {

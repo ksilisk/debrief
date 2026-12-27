@@ -209,6 +209,8 @@ pub struct Settings {
     pub cleanup: CleanupSettings,
     #[serde(default)]
     pub calendar: CalendarSettings,
+    #[serde(default)]
+    pub calls: CallSettings,
     /// Where new meetings go; `None` uses `~/Documents/Debrief`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub meetings_folder: Option<PathBuf>,
@@ -250,6 +252,20 @@ impl Default for CalendarSettings {
             suggest: true,
             calendars: Vec::new(),
         }
+    }
+}
+
+/// Offers to record when a call app or a browser holds a call.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct CallSettings {
+    /// On by default.
+    pub suggest: bool,
+}
+
+impl Default for CallSettings {
+    fn default() -> Self {
+        Self { suggest: true }
     }
 }
 
@@ -701,6 +717,7 @@ mod tests {
     fn calendar_suggestions_are_on_until_turned_off() {
         let settings: Settings = serde_json::from_str("{}").expect("parse");
         assert!(settings.calendar.suggest);
+        assert!(settings.calls.suggest);
         assert!(settings.calendar.calendars.is_empty());
 
         let mut calendar = CalendarSettings::default();

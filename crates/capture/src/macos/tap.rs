@@ -41,7 +41,7 @@ use objc2_foundation::{NSArray, NSDictionary, NSNumber, NSString, NSUUID};
 
 use crate::{AudioChunk, CaptureError, Handler, Source};
 
-const SYSTEM: AudioObjectID = kAudioObjectSystemObject as AudioObjectID;
+pub(super) const SYSTEM: AudioObjectID = kAudioObjectSystemObject as AudioObjectID;
 const NAME: &str = "Debrief";
 const WORKER_POLL: Duration = Duration::from_millis(100);
 
@@ -432,7 +432,7 @@ fn address(selector: AudioObjectPropertySelector) -> AudioObjectPropertyAddress 
     }
 }
 
-fn get<T: Copy>(
+pub(super) fn get<T: Copy>(
     object: AudioObjectID,
     selector: AudioObjectPropertySelector,
 ) -> Result<T, CaptureError> {
@@ -455,7 +455,7 @@ fn get<T: Copy>(
     Ok(unsafe { value.assume_init() })
 }
 
-fn get_string(
+pub(super) fn get_string(
     object: AudioObjectID,
     selector: AudioObjectPropertySelector,
 ) -> Result<String, CaptureError> {
@@ -465,7 +465,7 @@ fn get_string(
         .unwrap_or_default())
 }
 
-fn get_list(
+pub(super) fn get_list(
     object: AudioObjectID,
     selector: AudioObjectPropertySelector,
 ) -> Result<Vec<AudioObjectID>, CaptureError> {
