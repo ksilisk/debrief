@@ -1,0 +1,17 @@
+[package]
+name = "debrief-calendar"
+description = "Calendar links for Debrief: downloads iCal feeds and finds the meetings in them."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish = false
+
+[dependencies]
+calcard.workspace = true
+chrono.workspace = true
+chrono-tz.workspace = true
+iana-time-zone.workspace = true
+reqwest.workspace = true
+thiserror.workspace = true

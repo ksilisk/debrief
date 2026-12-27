@@ -2,6 +2,7 @@
   import { onMount } from "svelte";
   import { listen } from "@tauri-apps/api/event";
   import InfoTip from "../lib/components/InfoTip.svelte";
+  import Toggle from "../lib/components/Toggle.svelte";
   import { size } from "../lib/recording";
   import {
     age,
@@ -26,6 +27,15 @@
     type SettingsView,
   } from "../lib/settings";
   import { anyMissing, loadPermissions } from "../lib/permissions";
+  import {
+    addCalendar,
+    calendarEvents,
+    calendarStatus,
+    loadCalendars,
+    removeCalendar,
+    suggestMeetings,
+    type CalendarsView,
+  } from "../lib/calendars";
   import { meetingEvents } from "../lib/meetings";
   import { checkForUpdates, installUpdate, type UpdateStatus } from "../lib/updates";
   import {
@@ -137,15 +147,83 @@
 
   onMount(() => {
     void load();
+    void refreshCalendars();
     loadPermissions()
       .then((permissions) => (permissionsMissing = anyMissing(permissions)))
       .catch(() => {});
-    // Meetings can go to the Trash while Settings is open.
-    const listening = listen(meetingEvents.changed, () => void loadUsage()).catch(() => undefined);
+    const listening = [
+      // Meetings can go to the Trash while Settings is open.
+      listen(meetingEvents.changed, () => void loadUsage()),
+      listen(calendarEvents.changed, () => void refreshCalendars()),
+    ].map((promise) => promise.catch(() => undefined));
+    // Keeps "Checked 2 min ago" current.
+    const ticking = setInterval(() => (clock = Date.now()), 30_000);
     return () => {
-      void listening.then((unlisten) => unlisten?.());
+      clearInterval(ticking);
+      for (const stop of listening) void stop.then((unlisten) => unlisten?.());
     };
   });
+
+  let calendars = $state<CalendarsView | null>(null);
+  let calendarError = $state<string | null>(null);
+  let clock = $state(Date.now());
+  let adding = $state(false);
+  let checkingLink = $state(false);
+  let newLink = $state("");
+  let newName = $state("");
+
+  async function refreshCalendars() {
+    try {
+      calendars = await loadCalendars();
+      clock = Date.now();
+    } catch (e) {
+      calendarError = String(e);
+    }
+  }
+
+  async function changeSuggest() {
+    if (!calendars) return;
+    calendarError = null;
+    try {
+      await suggestMeetings(calendars.suggest);
+    } catch (e) {
+      calendarError = String(e);
+      await refreshCalendars();
+    }
+  }
+
+  async function addLink() {
+    checkingLink = true;
+    calendarError = null;
+    try {
+      await addCalendar(newLink, newName);
+      newLink = "";
+      newName = "";
+      adding = false;
+      await refreshCalendars();
+    } catch (e) {
+      calendarError = String(e);
+    } finally {
+      checkingLink = false;
+    }
+  }
+
+  function cancelAdding() {
+    adding = false;
+    newLink = "";
+    newName = "";
+    calendarError = null;
+  }
+
+  async function forgetCalendar(id: number) {
+    calendarError = null;
+    try {
+      await removeCalendar(id);
+      await refreshCalendars();
+    } catch (e) {
+      calendarError = String(e);
+    }
+  }
 
   async function load() {
     try {
@@ -452,6 +530,91 @@
     </section>
     {#if recordingError}
       <p class="error" role="alert">{recordingError}</p>
+    {/if}
+
+    {#if calendars}
+      <section class="group">
+        <h3>Calendars</h3>
+        <div class="row">
+          <span class="k"
+            >Suggest recording<InfoTip
+              label="Suggest recording"
+              text="When a meeting from your calendars starts, or when you open your Mac in the middle of one, Debrief shows a notification with a Start recording button, and the menu bar menu offers to record it. If you are still recording 5 minutes after the meeting ends, Debrief reminds you to stop. Events shown as free, all-day events and cancelled ones are left out."
+            /></span
+          >
+          <span class="v" onchange={changeSuggest}>
+            <Toggle bind:checked={calendars.suggest} label="Suggest recording calendar meetings" />
+            {#if calendars.calendars.length === 0}
+              <span class="status">Add a calendar to get suggestions</span>
+            {/if}
+          </span>
+        </div>
+        <div class="row top">
+          <span class="k"
+            >Calendars<InfoTip
+              label="Calendars"
+              text="Add a calendar by its iCal link. Google Calendar: open the calendar's settings and copy Secret address in iCal format. Outlook: Settings, Calendar, Shared calendars, publish the calendar and copy the ICS link. iCloud: make the calendar public and copy its link. The link works like a password: Debrief keeps it in a file only your user can read, sends it only to the calendar's own server, and checks it every 5 minutes."
+            /></span
+          >
+          <div class="models">
+            {#each calendars.calendars as calendar (calendar.id)}
+              <div class="model">
+                <span class="model-name">
+                  <b>{calendar.name}</b>
+                  {#if calendar.error}
+                    <span class="status warn">{calendar.host}: {calendar.error}</span>
+                  {:else}
+                    <span class="status">{calendar.host}, {calendarStatus(calendar, clock)}</span>
+                  {/if}
+                </span>
+                <span class="model-actions">
+                  <button type="button" class="btn small" onclick={() => forgetCalendar(calendar.id)}>Remove</button>
+                </span>
+              </div>
+            {/each}
+            {#if adding}
+              <div class="add-calendar">
+                <input
+                  class="text mono"
+                  type="password"
+                  aria-label="Calendar link"
+                  placeholder="https://… or webcal://…"
+                  bind:value={newLink}
+                  autocomplete="off"
+                  spellcheck="false"
+                />
+                <input
+                  class="text"
+                  type="text"
+                  aria-label="Calendar name"
+                  placeholder="Name, optional"
+                  bind:value={newName}
+                  autocomplete="off"
+                  spellcheck="false"
+                />
+                <span class="model-actions">
+                  <button
+                    type="button"
+                    class="btn small primary"
+                    onclick={addLink}
+                    disabled={checkingLink || newLink.trim() === ""}
+                  >
+                    {checkingLink ? "Checking…" : "Add"}
+                  </button>
+                  <button type="button" class="btn small" onclick={cancelAdding} disabled={checkingLink}>Cancel</button>
+                </span>
+              </div>
+            {:else}
+              <span class="add-button">
+                <button type="button" class="btn small" onclick={() => (adding = true)}>Add calendar link…</button>
+              </span>
+            {/if}
+          </div>
+        </div>
+      </section>
+      {#if calendarError}
+        <p class="error" role="alert">{calendarError}</p>
+      {/if}
     {/if}
 
     <section class="group">
@@ -875,6 +1038,18 @@
     display: flex;
     gap: 6px;
     flex: none;
+  }
+
+  .add-calendar {
+    display: grid;
+    grid-template-columns: minmax(0, 2fr) minmax(0, 1fr) auto;
+    gap: 8px;
+    align-items: center;
+    padding: 6px 8px;
+  }
+
+  .add-button {
+    padding: 4px 8px;
   }
 
   .model-error {

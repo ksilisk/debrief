@@ -19,17 +19,27 @@
 
   let {
     error = $bindable(),
+    suggestedTitle = $bindable(null),
     onPermissions,
     models,
     onSettings,
   }: {
     error: string | null;
+    /** A calendar meeting's title to fill in once. */
+    suggestedTitle?: string | null;
     onPermissions: () => void;
     models: SpeechModels | null;
     onSettings: () => void;
   } = $props();
 
   let title = $state("");
+
+  $effect(() => {
+    if (suggestedTitle !== null) {
+      title = suggestedTitle;
+      suggestedTitle = null;
+    }
+  });
   let recordMicrophone = $state(true);
   /** "" uses the system default. */
   let microphone = $state("");

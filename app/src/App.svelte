@@ -2,6 +2,7 @@
   import { onMount } from "svelte";
   import { listen } from "@tauri-apps/api/event";
   import { Menu } from "@tauri-apps/api/menu";
+  import { calendarEvents } from "./lib/calendars";
   import { screenTitles, type Screen } from "./lib/screens";
   import { clock, currentRecording, events, showInFinder, type Live, type LiveStatus, type Saved } from "./lib/recording";
   import {
@@ -30,6 +31,8 @@
   import { installUpdate, updateEvent, updateStatus, type UpdateStatus } from "./lib/updates";
   import { loadSpeechModels, speechModelsEvent, type SpeechModels } from "./lib/models";
 
+  /** A calendar meeting's title for New recording, until it is filled in. */
+  let suggestedTitle = $state<string | null>(null);
   let screen = $state<Screen>("new");
   let live = $state<Live | null>(null);
   let status = $state<LiveStatus | null>(null);
@@ -152,6 +155,10 @@
     const stops = [
       // The menu bar icon and the global shortcut ask for a screen through this event.
       listen<Screen>("navigate", (event) => (screen = event.payload)),
+      listen<string>(calendarEvents.suggestTitle, (event) => {
+        suggestedTitle = event.payload;
+        screen = "new";
+      }),
       listen<string>(meetingEvents.open, (event) => openMeeting(event.payload)),
       listen<Live>(events.started, (event) => {
         live = event.payload;
@@ -344,7 +351,13 @@
 
     <main class="pane">
       {#if shown === "new"}
-        <NewRecording bind:error onPermissions={() => (screen = "permissions")} {models} onSettings={() => (screen = "settings")} />
+        <NewRecording
+          bind:error
+          bind:suggestedTitle
+          onPermissions={() => (screen = "permissions")}
+          {models}
+          onSettings={() => (screen = "settings")}
+        />
       {:else if shown === "recording" && live}
         <Recording {live} {status} {stopping} />
       {:else if shown === "meeting" && selected}

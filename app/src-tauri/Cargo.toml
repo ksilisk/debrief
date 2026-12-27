@@ -17,6 +17,7 @@ tauri-build = { version = "2.7.4", features = [] }
 [dependencies]
 tauri = { version = "2.12.5", features = ["tray-icon"] }
 chrono.workspace = true
+debrief-calendar.workspace = true
 debrief-capture.workspace = true
 debrief-core.workspace = true
 debrief-summarize.workspace = true

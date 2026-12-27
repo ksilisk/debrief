@@ -7,6 +7,7 @@ use std::process::{Command, Stdio};
 
 use tauri::AppHandle;
 
+use crate::calendar;
 use crate::library::{self, Details, Item};
 use crate::permissions::{self, Folder, Kind, Status};
 use crate::processing::{self, Progress};
@@ -329,6 +330,27 @@ pub async fn choose_model(app: AppHandle, name: String) -> Result<(), String> {
 #[tauri::command]
 pub async fn delete_model(app: AppHandle, name: String) -> Result<(), String> {
     blocking(move || speech_models::delete(&app, &name)).await
+}
+
+#[tauri::command]
+pub async fn calendars(app: AppHandle) -> Result<calendar::View, String> {
+    blocking(move || calendar::view(&app)).await
+}
+
+/// Downloads the calendar once to check the link, then saves it.
+#[tauri::command]
+pub async fn add_calendar(app: AppHandle, link: String, name: String) -> Result<(), String> {
+    blocking(move || calendar::add(&app, &link, &name)).await
+}
+
+#[tauri::command]
+pub async fn remove_calendar(app: AppHandle, id: u32) -> Result<(), String> {
+    blocking(move || calendar::remove(&app, id)).await
+}
+
+#[tauri::command]
+pub async fn suggest_meetings(app: AppHandle, on: bool) -> Result<(), String> {
+    blocking(move || calendar::set_suggest(&app, on)).await
 }
 
 async fn blocking<T: Send + 'static>(

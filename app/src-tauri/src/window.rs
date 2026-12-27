@@ -42,6 +42,19 @@ pub fn open_meeting(app: &AppHandle, folder: &str) {
     }
 }
 
+/// Gives New recording a title to fill in. The payload is the title.
+const SUGGEST_TITLE: &str = "suggest-title";
+
+/// Opens New recording with `title` filled in, for a calendar meeting.
+pub fn suggest_title(app: &AppHandle, title: &str) {
+    show(app, Some(Screen::New));
+    if let Some(window) = app.get_webview_window(MAIN)
+        && let Err(error) = window.emit(SUGGEST_TITLE, title)
+    {
+        log::warn!("Could not fill in the title: {error}");
+    }
+}
+
 /// Brings the main window to the front, on `screen` when one is given.
 pub fn show(app: &AppHandle, screen: Option<Screen>) {
     let Some(window) = app.get_webview_window(MAIN) else {

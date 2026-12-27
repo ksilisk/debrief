@@ -11,6 +11,7 @@ crates/core      meeting model, processing pipeline, export, summaries (no UI)
 crates/capture   capture interface + per-platform modules (macOS: ScreenCaptureKit)
 crates/transcribe  speech to text (Whisper), names and terms, model downloads
 crates/summarize  summaries (OpenAI, Anthropic, OpenRouter, OpenAI-compatible servers), settings and the API key file
+crates/calendar  calendar links (iCal feeds): downloads them and finds the meetings
 crates/cli       the `debrief` command-line tool
 app/src          Svelte 5 + TypeScript window
 app/src-tauri    Tauri 2 shell (Rust): window, menu bar icon, commands

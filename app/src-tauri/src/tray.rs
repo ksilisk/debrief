@@ -19,6 +19,8 @@ const RECORDING_ICON: Image<'_> = include_image!("icons/tray-recording.png");
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Action {
     Start,
+    /// Records the calendar meeting on now.
+    RecordMeeting,
     Pause,
     Mark,
     Stop,
@@ -29,8 +31,9 @@ pub enum Action {
 }
 
 impl Action {
-    const ALL: [Action; 8] = [
+    const ALL: [Action; 9] = [
         Action::Start,
+        Action::RecordMeeting,
         Action::Pause,
         Action::Mark,
         Action::Stop,
@@ -43,6 +46,7 @@ impl Action {
     pub fn id(self) -> &'static str {
         match self {
             Action::Start => "start",
+            Action::RecordMeeting => "record-meeting",
             Action::Pause => "pause",
             Action::Mark => "mark",
             Action::Stop => "stop",
@@ -96,7 +100,13 @@ fn item(action: Action, label: &'static str, keys: Option<&'static str>) -> Entr
 
 /// `switched_off` names the sources the next Start leaves out, for example
 /// "microphone off", so a talk's settings don't silently carry into a call.
-fn entries(phase: &Phase, recent: &[Recent], switched_off: Option<&str>) -> Vec<Entry> {
+/// `meeting` describes the calendar meeting on now.
+fn entries(
+    phase: &Phase,
+    recent: &[Recent],
+    switched_off: Option<&str>,
+    meeting: Option<&str>,
+) -> Vec<Entry> {
     let mut entries = match phase {
         Phase::Idle => vec![
             Entry::Status(match switched_off {
@@ -136,6 +146,13 @@ fn entries(phase: &Phase, recent: &[Recent], switched_off: Option<&str>) -> Vec<
             Entry::Status(title.clone()),
         ],
     };
+    if let (Some(meeting), Phase::Idle | Phase::Processing { .. }) = (meeting, phase) {
+        entries.extend([
+            Entry::Separator,
+            Entry::Status(meeting.to_string()),
+            item(Action::RecordMeeting, "Record this meeting", None),
+        ]);
+    }
     if !recent.is_empty() {
         entries.push(Entry::Separator);
         entries.push(Entry::Status("Recent".into()));
@@ -179,6 +196,8 @@ struct Shown(Mutex<ShownState>);
 struct ShownState {
     phase: Phase,
     recent: Vec<Recent>,
+    /// The calendar meeting on now, as its menu line says it.
+    meeting: Option<String>,
     rendered: Option<Rendered>,
 }
 
@@ -206,6 +225,16 @@ pub fn update(app: &AppHandle, phase: &Phase) -> tauri::Result<()> {
     let mut shown = shown.0.lock().unwrap_or_else(PoisonError::into_inner);
     shown.phase = phase.clone();
     render(app, &mut shown)
+}
+
+/// Shows the calendar meeting on now, or no meeting with `None`.
+pub fn set_meeting(app: &AppHandle, meeting: Option<String>) {
+    let shown = app.state::<Shown>();
+    let mut shown = shown.0.lock().unwrap_or_else(PoisonError::into_inner);
+    shown.meeting = meeting;
+    if let Err(error) = render(app, &mut shown) {
+        log::warn!("Could not update the menu bar menu: {error}");
+    }
 }
 
 /// Reloads the Recent list after a meeting was added or processed.
@@ -238,7 +267,12 @@ fn render(app: &AppHandle, shown: &mut ShownState) -> tauri::Result<()> {
         Phase::Idle => crate::recording::switched_off(),
         _ => None,
     };
-    let entries = entries(&shown.phase, &shown.recent, switched_off);
+    let entries = entries(
+        &shown.phase,
+        &shown.recent,
+        switched_off,
+        shown.meeting.as_deref(),
+    );
 
     // Red only while sound is being recorded; otherwise a template icon that follows the menu bar.
     let recording_icon = matches!(shown.phase, Phase::Recording { paused: false, .. });
@@ -325,7 +359,7 @@ mod tests {
     use super::*;
 
     fn actions(phase: &Phase) -> Vec<Action> {
-        entries(phase, &[], None)
+        entries(phase, &[], None, None)
             .into_iter()
             .filter_map(|entry| match entry {
                 Entry::Item { action, .. } => Some(action),
@@ -345,7 +379,7 @@ mod tests {
     #[test]
     fn idle_menu_offers_start() {
         assert_eq!(
-            entries(&Phase::Idle, &[], None)[0],
+            entries(&Phase::Idle, &[], None, None)[0],
             Entry::Status("Ready to record".into())
         );
         assert_eq!(
@@ -363,7 +397,7 @@ mod tests {
     #[test]
     fn idle_menu_says_what_the_next_start_leaves_out() {
         assert_eq!(
-            entries(&Phase::Idle, &[], Some("microphone off"))[0],
+            entries(&Phase::Idle, &[], Some("microphone off"), None)[0],
             Entry::Status("Ready to record · microphone off".into())
         );
     }
@@ -371,7 +405,7 @@ mod tests {
     #[test]
     fn recording_menu_shows_time_and_controls() {
         let phase = recording(false);
-        let entries = entries(&phase, &[], None);
+        let entries = entries(&phase, &[], None, None);
         assert_eq!(entries[0], Entry::Status("Recording · 00:23:41".into()));
         assert_eq!(entries[1], Entry::Status("Sprint planning".into()));
         assert_eq!(
@@ -391,7 +425,7 @@ mod tests {
     #[test]
     fn paused_recording_offers_resume() {
         let phase = recording(true);
-        let entries = entries(&phase, &[], None);
+        let entries = entries(&phase, &[], None, None);
         assert_eq!(entries[0], Entry::Status("Paused · 00:23:41".into()));
         assert!(entries.contains(&item(Action::Pause, "Resume", None)));
         assert_eq!(title(&phase).as_deref(), Some("Paused 00:23:41"));
@@ -405,7 +439,7 @@ mod tests {
             percent: Some(61),
         };
         assert_eq!(
-            entries(&phase, &[], None)[0],
+            entries(&phase, &[], None, None)[0],
             Entry::Status("Transcribing · 61%".into())
         );
         assert_eq!(
@@ -423,17 +457,27 @@ mod tests {
             paused: false,
         };
         assert!(same_items(
-            &entries(&recording(false), &[], None),
-            &entries(&later, &[], None)
+            &entries(&recording(false), &[], None, None),
+            &entries(&later, &[], None, None)
         ));
         assert!(!same_items(
-            &entries(&recording(false), &[], None),
-            &entries(&recording(true), &[], None)
+            &entries(&recording(false), &[], None, None),
+            &entries(&recording(true), &[], None, None)
         ));
         assert!(!same_items(
-            &entries(&Phase::Idle, &[], None),
-            &entries(&later, &[], None)
+            &entries(&Phase::Idle, &[], None, None),
+            &entries(&later, &[], None, None)
         ));
+    }
+
+    #[test]
+    fn a_calendar_meeting_on_now_can_be_recorded_unless_recording() {
+        let meeting = Some("Now: Weekly sync, until 10:30");
+        let idle = entries(&Phase::Idle, &[], None, meeting);
+        assert!(idle.contains(&Entry::Status("Now: Weekly sync, until 10:30".into())));
+        assert!(idle.contains(&item(Action::RecordMeeting, "Record this meeting", None)));
+        let during = entries(&recording(false), &[], None, meeting);
+        assert!(!during.contains(&item(Action::RecordMeeting, "Record this meeting", None)));
     }
 
     #[test]

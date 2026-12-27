@@ -207,6 +207,8 @@ pub struct Settings {
     pub transcription: TranscriptionSettings,
     #[serde(default)]
     pub cleanup: CleanupSettings,
+    #[serde(default)]
+    pub calendar: CalendarSettings,
     /// Where new meetings go; `None` uses `~/Documents/Debrief`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub meetings_folder: Option<PathBuf>,
@@ -228,6 +230,69 @@ impl CleanupSettings {
             after_days,
             delete: self.delete,
         })
+    }
+}
+
+/// Calendar links, whose meetings Debrief offers to record when they start.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct CalendarSettings {
+    /// On by default; it does nothing until a calendar is added.
+    pub suggest: bool,
+    /// The links themselves are secret, so they are in `keys.json`.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub calendars: Vec<CalendarLink>,
+}
+
+impl Default for CalendarSettings {
+    fn default() -> Self {
+        Self {
+            suggest: true,
+            calendars: Vec::new(),
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct CalendarLink {
+    pub id: u32,
+    pub name: String,
+    /// The server, the only part of the link that is shown.
+    pub host: String,
+}
+
+impl CalendarLink {
+    /// Its link's name in `keys.json`.
+    pub fn key_name(&self) -> String {
+        format!("calendar-{}", self.id)
+    }
+}
+
+impl CalendarSettings {
+    /// Adds a calendar and returns it; its link still has to be saved under [`CalendarLink::key_name`].
+    pub fn add(&mut self, name: &str, host: &str) -> CalendarLink {
+        let id = self
+            .calendars
+            .iter()
+            .map(|calendar| calendar.id)
+            .max()
+            .unwrap_or(0)
+            + 1;
+        let calendar = CalendarLink {
+            id,
+            name: name.trim().to_string(),
+            host: host.to_string(),
+        };
+        self.calendars.push(calendar.clone());
+        calendar
+    }
+
+    pub fn remove(&mut self, id: u32) -> Option<CalendarLink> {
+        let index = self
+            .calendars
+            .iter()
+            .position(|calendar| calendar.id == id)?;
+        Some(self.calendars.remove(index))
     }
 }
 
@@ -630,6 +695,23 @@ mod tests {
         assert_eq!(summary.provider, None);
         assert_eq!(summary.endpoint(), None);
         assert_eq!(summary.put_server(None, "", "http://127.0.0.1:1234/v1"), 2);
+    }
+
+    #[test]
+    fn calendar_suggestions_are_on_until_turned_off() {
+        let settings: Settings = serde_json::from_str("{}").expect("parse");
+        assert!(settings.calendar.suggest);
+        assert!(settings.calendar.calendars.is_empty());
+
+        let mut calendar = CalendarSettings::default();
+        let work = calendar.add(" Work ", "outlook.office365.com");
+        let home = calendar.add("Home", "calendar.google.com");
+        assert_eq!((work.id, home.id), (1, 2));
+        assert_eq!(work.name, "Work");
+        assert_eq!(home.key_name(), "calendar-2");
+        assert_eq!(calendar.remove(work.id), Some(work));
+        assert_eq!(calendar.remove(42), None);
+        assert_eq!(calendar.add("Team", "example.com").id, 3);
     }
 
     #[test]

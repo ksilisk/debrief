@@ -308,7 +308,12 @@ fn work(app: &AppHandle) {
             finished.folder = folder.display().to_string();
         }
         if finished.problem.is_none() && !finished.cancelled {
-            notify::meeting_ready(app, &finished.title, job.kind == Kind::Summarize);
+            notify::meeting_ready(
+                app,
+                &finished.folder,
+                &finished.title,
+                job.kind == Kind::Summarize,
+            );
         }
         emit(app, FINISHED, finished);
         emit(app, MEETINGS_CHANGED, ());

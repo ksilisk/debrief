@@ -252,11 +252,12 @@ pub fn sources() -> Result<SourceList, String> {
     })
 }
 
-/// Starts with the last choices, for the menu and the shortcut.
-pub fn start_with_defaults(app: &AppHandle) {
+/// Starts with the last choices, for the menu, the shortcut and a calendar
+/// meeting, whose title it gets.
+pub fn start_with_defaults(app: &AppHandle, title: String) {
     let defaults = defaults();
     let choices = Choices {
-        title: String::new(),
+        title,
         record_microphone: defaults.record_microphone,
         microphone: defaults.microphone,
         record_system_audio: defaults.record_system_audio,

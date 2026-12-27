@@ -1,6 +1,7 @@
 //! Debrief desktop app: the window, the menu bar icon, the global shortcuts and
 //! the commands the Svelte UI calls.
 
+mod calendar;
 mod commands;
 mod disk;
 mod hotkey;
@@ -44,6 +45,7 @@ pub fn run() {
         .manage(updates::Updates::default())
         .manage(speech_models::Downloads::default())
         .manage(storage::Cleaner::default())
+        .manage(calendar::Calendars::default())
         .menu(app_menu)
         .on_menu_event(|app, event| {
             let id = event.id().as_ref();
@@ -104,6 +106,10 @@ pub fn run() {
             commands::cancel_model_download,
             commands::choose_model,
             commands::delete_model,
+            commands::calendars,
+            commands::add_calendar,
+            commands::remove_calendar,
+            commands::suggest_meetings,
         ])
         .setup(|app| {
             let app = app.handle();
@@ -116,6 +122,7 @@ pub fn run() {
             hotkey::register_start_or_stop(app);
             updates::start(app);
             storage::start(app);
+            calendar::start(app);
             Ok(())
         })
         .build(tauri::generate_context!())
@@ -170,6 +177,7 @@ fn app_menu(app: &AppHandle) -> tauri::Result<Menu<Wry>> {
 fn on_action(app: &AppHandle, action: Action) {
     match action {
         Action::Start | Action::Stop => start_or_stop(app),
+        Action::RecordMeeting => in_background(app, calendar::record_now),
         Action::Pause => in_background(app, |app| {
             if let Err(error) = recording::toggle_pause(app) {
                 log::warn!("Could not pause or resume: {error}");
@@ -193,7 +201,7 @@ fn start_or_stop(app: &AppHandle) {
         if recording::is_active(app) {
             recording::stop(app, true);
         } else {
-            recording::start_with_defaults(app);
+            recording::start_with_defaults(app, String::new());
         }
     });
 }
