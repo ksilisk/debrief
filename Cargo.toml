@@ -84,3 +84,17 @@ tauri-plugin-single-instance = "2.5.5"
 tauri-plugin-updater = "2.12.0"
 thiserror = "2.0.21"
 whisper-rs = "0.16.0"
+windows = { version = "0.62.2", features = [
+    "Win32_Devices_FunctionDiscovery",
+    "Win32_Media_Audio",
+    "Win32_Media_KernelStreaming",
+    "Win32_Media_Multimedia",
+    "Win32_Security",
+    "Win32_System_Com_StructuredStorage",
+    "Win32_System_Performance",
+    "Win32_System_Threading",
+    "Win32_System_Variant",
+    "Win32_UI_Shell_PropertiesSystem",
+] }
+# `windows::core::implement` writes code that needs it by this name.
+windows-core = "0.62.2"

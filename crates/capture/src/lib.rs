@@ -9,9 +9,14 @@ mod macos;
 #[cfg(target_os = "macos")]
 use macos as platform;
 
-#[cfg(not(target_os = "macos"))]
+#[cfg(windows)]
+mod windows;
+#[cfg(windows)]
+use crate::windows as platform;
+
+#[cfg(not(any(target_os = "macos", windows)))]
 mod unsupported;
-#[cfg(not(target_os = "macos"))]
+#[cfg(not(any(target_os = "macos", windows)))]
 use unsupported as platform;
 
 mod calls;
@@ -76,6 +81,28 @@ pub fn sources() -> Result<Sources, CaptureError> {
     platform::sources()
 }
 
+/// A device that plays sound, such as speakers or headphones.
+#[cfg(windows)]
+#[derive(Debug, Clone)]
+pub struct Output {
+    pub id: String,
+    pub name: String,
+    pub is_default: bool,
+    /// The default that call apps use; Windows keeps it apart.
+    pub is_default_for_calls: bool,
+}
+
+#[cfg(windows)]
+pub fn outputs() -> Result<Vec<Output>, CaptureError> {
+    platform::outputs()
+}
+
+/// Seconds on the clock that audio chunk times use, before a capture starts.
+#[cfg(windows)]
+pub fn now() -> f64 {
+    platform::now()
+}
+
 /// A process that uses sound through Core Audio.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct AudioProcess {
@@ -138,6 +165,17 @@ pub enum SystemAudio {
     /// `bundle_id.`). The app may start after the recording does.
     App {
         bundle_id: String,
+    },
+    /// Every app but this one, on any output.
+    #[cfg(windows)]
+    OtherApps,
+    /// What the default output plays, also after the default changes.
+    #[cfg(windows)]
+    DefaultOutput,
+    /// What one output plays, by its ID from [`outputs`].
+    #[cfg(windows)]
+    Output {
+        id: String,
     },
 }
 

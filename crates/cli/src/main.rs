@@ -1,6 +1,8 @@
 //! `debrief`: record and process meetings from the terminal.
 
 mod analyze;
+#[cfg(windows)]
+mod audio_test;
 mod calls;
 mod config;
 mod format;
@@ -39,6 +41,10 @@ enum Command {
     /// Measure sync and echo between me.wav and them.wav (M0.2 test).
     #[command(hide = true)]
     Analyze(analyze::Args),
+    /// Record a call in every way Windows offers, to compare what each one hears.
+    #[cfg(windows)]
+    #[command(hide = true)]
+    AudioTest(audio_test::Args),
     /// Fix a recording that a crash or forced quit cut off.
     #[command(hide = true)]
     Repair(repair::Args),
@@ -57,6 +63,8 @@ fn main() -> anyhow::Result<()> {
         Command::Summarize(args) => summarize::run(args),
         Command::Config(args) => config::run(args),
         Command::Analyze(args) => analyze::run(args),
+        #[cfg(windows)]
+        Command::AudioTest(args) => audio_test::run(args),
         Command::Repair(args) => repair::run(args),
         Command::Calls(args) => calls::run(args),
     }

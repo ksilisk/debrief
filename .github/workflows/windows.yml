@@ -1,0 +1,45 @@
+# Builds debrief.exe, the command-line tool, to test on a Windows PC. Started by
+# hand: Actions > Windows build > Run workflow, or `gh workflow run windows.yml`.
+name: Windows build
+
+on: workflow_dispatch
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: windows-2022
+    timeout-minutes: 45
+    env:
+      # Otherwise Whisper is built for this machine's processor and can crash on others.
+      GGML_NATIVE: "OFF"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec # stable
+
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+
+      - name: Build
+        run: cargo build --release --locked -p debrief-cli
+
+      # The C++ runtime goes along for PCs that don't have it.
+      - name: Collect the files
+        run: |
+          $runtime = Get-ChildItem "C:\Program Files\Microsoft Visual Studio\2022\Enterprise\VC\Redist\MSVC\*\x64\Microsoft.VC143.CRT\*.dll"
+          if (-not $runtime) { throw "The C++ runtime was not found" }
+          New-Item -ItemType Directory dist | Out-Null
+          Copy-Item target\release\debrief.exe dist
+          Copy-Item $runtime.FullName dist
+          dist\debrief.exe --version
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: debrief-windows
+          path: dist
+          retention-days: 14
+
+      # After the upload, so a failed test doesn't hold back the build.
+      - name: Test
+        run: cargo test --release --locked -p debrief-core -p debrief-capture -p debrief-cli

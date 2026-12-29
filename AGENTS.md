@@ -8,7 +8,7 @@ A macOS-first desktop app that records meetings (microphone and system audio as 
 
 ```
 crates/core      meeting model, processing pipeline, export, summaries (no UI)
-crates/capture   capture interface + per-platform modules (macOS: ScreenCaptureKit)
+crates/capture   capture interface + per-platform modules (macOS: ScreenCaptureKit, Windows: WASAPI)
 crates/transcribe  speech to text (Whisper), names and terms, model downloads
 crates/summarize  summaries (OpenAI, Anthropic, OpenRouter, OpenAI-compatible servers), settings and the API key file
 crates/calendar  calendar links (iCal feeds): downloads them and finds the meetings
@@ -39,6 +39,8 @@ npm run check            # Svelte and TypeScript type check
 npm run tauri build      # build Debrief.app and a DMG (ad-hoc signed)
 APPLE_SIGNING_IDENTITY="<certificate name>" npm run tauri build   # signed: macOS keeps permissions between builds
 ```
+
+Windows: `.github/workflows/windows.yml`, started by hand on GitHub, builds and tests the command-line tool (Whisper can't be built for Windows from a Mac). To check only the capture code from a Mac: `cargo clippy -p debrief-capture --all-targets --target x86_64-pc-windows-msvc` (needs that Rust target).
 
 Releases: push a `vX.Y.Z` tag matching `Cargo.toml`; `.github/workflows/release.yml` drafts the release (details in `docs/architecture.md`, “Releasing”).
 
